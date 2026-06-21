@@ -1,0 +1,167 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Portfolio AI Backend API",
+    "version": "1.0.0",
+    "description": "Backend-сервис лендинг-презентации разработчика с AI-улучшением текста и email-уведомлениями."
+  },
+  "servers": [
+    { "url": "http://localhost:5000", "description": "Локальный dev-сервер" }
+  ],
+  "tags": [
+    { "name": "contact", "description": "Форма обратной связи" },
+    { "name": "service", "description": "Служебные эндпоинты" }
+  ],
+  "paths": {
+    "/api/contact": {
+      "post": {
+        "tags": ["contact"],
+        "summary": "Отправить заявку с формы обратной связи",
+        "description": "Принимает имя, телефон, email и комментарий. Прогоняет текст через YandexGPT (graceful fallback) и шлёт два email (владельцу и пользователю).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ContactRequest" },
+              "example": {
+                "name": "Иван Петров",
+                "phone": "+7 (999) 123-45-67",
+                "email": "ivan@example.com",
+                "comment": "Здравствуйте, нужен лендинг для кофейни. Бюджет ~150к."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Заявка успешно отправлена",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ContactSuccess" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimit" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/UpstreamError" }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": ["service"],
+        "summary": "Проверка статуса сервиса",
+        "responses": {
+          "200": {
+            "description": "Сервис работает",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" },
+                    "service": { "type": "string" },
+                    "timestamp": { "type": "string", "format": "date-time" },
+                    "checks": {
+                      "type": "object",
+                      "properties": {
+                        "smtp": { "type": "boolean" },
+                        "ai": { "type": "boolean" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": { "description": "Сервис в деградированном режиме" }
+        }
+      }
+    },
+    "/api/metrics": {
+      "get": {
+        "tags": ["service"],
+        "summary": "Статистика обращений и rate-limit",
+        "responses": {
+          "200": {
+            "description": "Сводная статистика",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Metrics" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ContactRequest": {
+        "type": "object",
+        "required": ["name", "phone", "email", "comment"],
+        "properties": {
+          "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+          "phone": { "type": "string", "pattern": "^[+()\\-\\s\\d]{7,20}$" },
+          "email": { "type": "string", "format": "email", "maxLength": 254 },
+          "comment": { "type": "string", "minLength": 5, "maxLength": 5000 }
+        }
+      },
+      "ContactSuccess": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "message": { "type": "string", "example": "Заявка успешно отправлена!" },
+          "ai_used": { "type": "boolean", "example": true }
+        }
+      },
+      "Metrics": {
+        "type": "object",
+        "properties": {
+          "service": { "type": "string" },
+          "metrics": {
+            "type": "object",
+            "properties": {
+              "today": { "type": "object" },
+              "all_time": { "type": "object" },
+              "days_tracked": { "type": "integer" },
+              "active_rate_limit_keys": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string" },
+          "message": { "type": "string" },
+          "details": { "type": "object", "nullable": true }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Некорректный запрос",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "ValidationError": {
+        "description": "Ошибки валидации полей",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "RateLimit": {
+        "description": "Превышен лимит запросов",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "UpstreamError": {
+        "description": "Ошибка внешнего сервиса (SMTP / AI)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "InternalError": {
+        "description": "Внутренняя ошибка сервера",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    }
+  }
+}
